@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import statistics
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -8,6 +9,10 @@ OK, NOTE, UNKNOWN, ASK, STOP = "ok", "note", "unknown", "ask", "stop"
 
 INSIDERS = {"OWNER", "MEMBER", "COLLABORATOR"}
 CLAIM_DAYS = 30
+WINDOW_DAYS = 180
+MIN_SAMPLE = 10
+LOW_RATE = 0.30
+FAIR_RATE = 0.50
 
 
 @dataclass
@@ -290,3 +295,46 @@ def taken(issue: dict, repo: str, me: str, now: datetime) -> list[Finding]:
     if issue["comments"]["totalCount"] > len(issue["comments"]["nodes"]):
         found.append(Finding("taken", NOTE, "long thread, only the last 100 comments read"))
     return found
+
+
+def outsiders(prs: list[dict], now: datetime) -> list[dict]:
+    team = {p["mergedBy"]["login"].casefold() for p in prs if p["mergedBy"]}
+    return [
+        p for p in prs
+        if (p["author"] or {}).get("__typename") == "User"
+        and p["authorAssociation"] not in INSIDERS
+        and p["author"]["login"].casefold() not in team
+        and now - _time(p["closedAt"]) <= timedelta(WINDOW_DAYS)
+    ]
+
+
+def _withdrawn(pr: dict) -> bool:
+    return not pr["merged"] and _same(pr.get("closedBy") or "", _login(pr))
+
+
+def merge_rate(prs: list[dict], open_count: int, now: datetime) -> Finding:
+    people = outsiders(prs, now)
+    decided = [p for p in people if not _withdrawn(p)]
+    merged = [p for p in decided if p["merged"]]
+    data = {"merged": len(merged), "decided": len(decided),
+            "withdrawn": len(people) - len(decided), "open": open_count}
+    if len(decided) < MIN_SAMPLE:
+        return Finding("merges", NOTE if merged else UNKNOWN,
+                       f"too few outside PRs to judge ({len(merged)} of {len(decided)} merged"
+                       f" in {WINDOW_DAYS // 30} months)", data=data)
+    rate = len(merged) / len(decided)
+    data["rate"] = round(rate, 2)
+    detail = f"{len(merged)} of {len(decided)}"
+    if merged:
+        days = statistics.median(
+            (_time(p["closedAt"]) - _time(p["createdAt"])).total_seconds() / 86400
+            for p in merged
+        )
+        data["median_days"] = round(days, 1)
+        detail += ", usually " + ("within a day" if days <= 1 else f"in {round(days)} days"
+                                if round(days) > 1 else "in a day or two")
+    if open_count:
+        detail += f", {open_count} open now"
+    level = ASK if rate < LOW_RATE else NOTE if rate < FAIR_RATE else OK
+    return Finding("merges", level, f"they merged {rate:.0%} of outside PRs",
+                   detail=detail, data=data)

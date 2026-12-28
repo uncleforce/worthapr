@@ -28,3 +28,10 @@ def issue(body="it breaks", assignees=(), comments=(), closers=(), mentions=()):
         "closers": {"nodes": list(closers)},
         "timelineItems": {"nodes": [{"willCloseTarget": False, "source": m} for m in mentions]},
     }
+
+
+def closed(merged, who="x", days=5, took=2, role="NONE", merged_by=None, closed_by="boss"):
+    return {"merged": merged, "createdAt": ago(days + took), "closedAt": ago(days),
+            "authorAssociation": role, "author": {"login": who, "__typename": "User"},
+            "mergedBy": {"login": merged_by or "boss"} if merged else None,
+            "closedBy": None if merged else closed_by}

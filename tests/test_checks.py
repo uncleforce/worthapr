@@ -1,5 +1,5 @@
 import pytest
-from samples import NOW, REPO, issue, post, pull
+from samples import NOW, REPO, closed, issue, post, pull
 
 from worthapr import checks
 from worthapr.checks import ASK, NOTE, OK, STOP, UNKNOWN
@@ -161,3 +161,33 @@ def test_comments():
     assert levels(comments=[post(claim, days=45)]) == [OK]
     assert levels(comments=[post(claim, role="MEMBER")]) == [OK]
     assert levels(comments=[post(claim, kind="Bot")]) == [OK]
+
+
+def rate(prs):
+    return checks.merge_rate(prs, 0, NOW)
+
+
+def test_rate():
+    result = rate([closed(True)] * 8 + [closed(False)] * 2)
+    assert (result.level, result.data["rate"], result.data["median_days"]) == (OK, 0.8, 2)
+    assert rate([closed(True)] * 4 + [closed(False)] * 6).level == NOTE
+    assert rate([closed(True)] * 2 + [closed(False)] * 8).level == ASK
+    assert rate([closed(False)] * 12).level == ASK
+
+
+def test_rate_only_counts_outsiders():
+    outside = [closed(True)] * 10
+    team = [closed(True, who="dev", role="MEMBER"), closed(True, who="boss")]
+    assert rate(outside + team).data["decided"] == 10
+
+
+def test_rate_skips_withdrawn_and_old():
+    prs = [closed(True)] * 10 + [closed(False, closed_by="x")] * 5 + [closed(False, days=400)]
+    assert rate(prs).data["decided"] == 10
+    assert rate(prs).data["withdrawn"] == 5
+
+
+def test_small_sample_is_not_judged():
+    assert rate([closed(True)] * 3).level == NOTE
+    assert rate([closed(False)] * 3).level == UNKNOWN
+    assert rate([]).level == UNKNOWN
