@@ -2,7 +2,63 @@ import pytest
 from samples import NOW, REPO, issue, post, pull
 
 from worthapr import checks
-from worthapr.checks import ASK, NOTE, OK, STOP
+from worthapr.checks import ASK, NOTE, OK, STOP, UNKNOWN
+
+
+def rule(text, complete=True, mine=False):
+    return checks.assignment([("url", text)], complete, mine).level
+
+
+@pytest.mark.parametrize("text", [
+    "Every PR must be linked to an issue that is assigned to the PR author.",
+    "- [ ] ✅ The linked issue is assigned to the author of this PR",
+    "2. Ask in the issue comments to be assigned to it, and wait for a maintainer to assign you.",
+    "<!-- Every PR must be linked to an issue\nthat is assigned to the PR author. -->",
+    "Comment on the issue and we'll assign it to you.",
+    "Don't start until you've been assigned.",
+    "If you aren't vouched, any pull requests you open will be\nautomatically closed.",
+])
+def test_assignment_needed(text):
+    assert rule(text) == ASK
+
+
+@pytest.mark.parametrize("text", [
+    "- [ ] I have assigned the correct reviewers to this PR",
+    "Reviewers are typically assigned within a week of filing a request.",
+    "You don't need to ask for an issue to be assigned to you.",
+    "Run the tests before you push.",
+])
+def test_assignment_not_needed(text):
+    assert rule(text) == OK
+
+
+def test_assignment_is_mine():
+    text = "Every PR must be linked to an issue that is assigned to the PR author."
+    assert rule(text, mine=True) == OK
+
+
+def test_talk_first():
+    text = ("When contributing to this repository, please first discuss the change you wish\n"
+            "to make via issue, email, or any other method before making a change.")
+    docs = [("url", text)]
+    assert checks.assignment(docs, True, False, has_issue=True).level == NOTE
+    assert checks.assignment(docs, True, False, has_issue=False).level == ASK
+
+
+@pytest.mark.parametrize("text, level", [
+    ("Please open an issue before you start working on a big change.", ASK),
+    ("Before submitting a pull request, please open an issue to talk about it.", ASK),
+    ("For new features, open an issue first.", ASK),
+    ("Before you open an issue, please search existing issues.", OK),
+    ("If you create an issue, first check the docs.", OK),
+    ("You don't need to open an issue first for typos.", OK),
+])
+def test_talk_first_wording(text, level):
+    assert checks.assignment([("url", text)], True, False, has_issue=False).level == level
+
+
+def test_failed_read_is_not_a_pass():
+    assert rule("Run the tests.", complete=False) == UNKNOWN
 
 
 def levels(**parts):

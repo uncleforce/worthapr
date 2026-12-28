@@ -40,6 +40,85 @@ def _ago(moment: datetime, now: datetime) -> str:
     return "yesterday" if days == 1 else f"{days} days ago"
 
 
+def sentences(markdown: str) -> list[str]:
+    text = re.sub(r"```.*?```|~~~.*?~~~", "\n\n", markdown, flags=re.S)
+    text = re.sub(r"<!--|-->", "\n\n", text)
+    text = re.sub(r"!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])", r"\1", text)
+    blocks: list[str] = []
+    fresh = True
+    for raw in text.splitlines():
+        line = re.sub(r"^[\s>]+", "", raw).rstrip()
+        starts = re.match(r"(#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)", line)
+        if not line or re.fullmatch(r"[=\-~^*_]{3,}", line):
+            fresh = True
+            continue
+        if starts:
+            line = re.sub(r"^(#{1,6}|[-*+]|\d+[.)])\s+(\[[ xX]\]\s*)?", "", line)
+        if fresh or starts:
+            blocks.append(line)
+        else:
+            blocks[-1] += " " + line
+        fresh = bool(starts and raw.lstrip().startswith("#"))
+    found = []
+    for block in blocks:
+        block = re.sub(r"[*`]+|(?<!\w)_+|_+(?!\w)", "", block)
+        block = re.sub(r"\s+", " ", block).strip()
+        block = re.sub(r"^[^\w\"'(@.]+", "", block)
+        found += [s for s in re.split(r"(?<=[.!?:])\s+(?=[\"'(A-Z0-9])", block) if s]
+    return found
+
+
+_ASSIGNED = re.compile(
+    r"\bissues?\b.*\bassigned to (?:you|yourself|the (?:PR |pull request )?author|"
+    r"the author)\b"
+    r"|\b(?:ask|wait|request|comment)\b.*\b(?:to be assigned|to assign (?:you|it to you))"
+    r"|\b(?:must|need to|should|have to) (?:first )?be assigned (?:to )?(?:the |an |this )?issue"
+    r"|\bassign (?:it|the issue|an issue|issues) to you\b"
+    r"|\buntil (?:you've been|you have been|you are|you're|it is|it's) assigned\b"
+    r"|\bclaim (?:an|the|a) .{0,20}issue\b.{0,60}\bcomment"
+    r"|\b(?:aren't|not) vouched\b.*\bpull requests\b",
+    re.I,
+)
+_WORK = (r"(?:start\w*|work\w*|writ\w+|cod(?:e|ing)|implement\w*|submit\w*|mak(?:e|ing)|"
+         r"contribut\w*|invest\w*|spend\w*|(?:open|creat|send|fil)\w* (?:a |an |your )?"
+         r"(?:pr|pull request)s?)\b")
+_DISCUSS = re.compile(
+    r"\bfirst discuss\b"
+    r"|\bdiscuss\b.{0,80}\b(?:first\b|before (?:you |we )?" + _WORK + ")"
+    r"|\b(?:open|create|file) an issue\b.{0,60}\bbefore (?:you )?" + _WORK +
+    r"|\b(?:open|create|file) an issue first\b"
+    r"|\bbefore (?:you )?" + _WORK + r".{0,80}\b(?:open|create|file) an issue\b",
+    re.I,
+)
+_NOT_NEEDED = re.compile(
+    r"\b(?:no need|not need|don't need|not necessary|not required|needn't|"
+    r"do not assign|don't assign|without being assigned)\b",
+    re.I,
+)
+
+
+def assignment(docs: list[tuple[str, str]], complete: bool, mine: bool,
+               has_issue: bool = True) -> Finding:
+    for url, body in docs:
+        for sentence in sentences(body):
+            if _ASSIGNED.search(sentence) and not _NOT_NEEDED.search(sentence):
+                if mine:
+                    return Finding("rules", OK, "assignment needed, and it's yours",
+                                   sentence, url)
+                return Finding("rules", ASK, "you need an OK from them before a PR",
+                               sentence, url)
+    if not complete:
+        return Finding("rules", UNKNOWN, "couldn't read all their contributing rules")
+    for url, body in docs:
+        for sentence in sentences(body):
+            if _DISCUSS.search(sentence) and not _NOT_NEEDED.search(sentence):
+                return Finding("rules", NOTE if has_issue else ASK,
+                               "they want to talk about changes first", sentence, url)
+    if not docs:
+        return Finding("rules", NOTE, "no contributing guide found")
+    return Finding("rules", OK, "no assignment rule found")
+
+
 _I = r"\bI(?:'d| would|'ll| will| am|'m| want| can| could| have|'ve)\b"
 _CLAIM = re.compile(
     r"\bassign (?:this |it |the )?(?:issue )?(?:to )?me\b"
