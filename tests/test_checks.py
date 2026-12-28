@@ -61,6 +61,42 @@ def test_failed_read_is_not_a_pass():
     assert rule("Run the tests.", complete=False) == UNKNOWN
 
 
+def test_failed_ai_read_is_not_a_pass():
+    assert checks.ai_policy([], complete=False).level == UNKNOWN
+
+
+@pytest.mark.parametrize("text", [
+    "We are **not accepting contributions** to [tldraw](https://x.y) at this time.",
+    "Pull requests are turned off for this repository.",
+    "We do not accept\npull requests from non-maintainers and do not allow code changes.",
+])
+def test_no_outsiders(text):
+    assert checks.no_outsiders([("url", text)]).level == STOP
+
+
+@pytest.mark.parametrize("text", [
+    "We do not accept pull requests without tests.",
+    "We don't accept AI-generated pull requests.",
+    "We accept pull requests from everyone.",
+])
+def test_outsiders_welcome(text):
+    assert checks.no_outsiders([("url", text)]) is None
+
+
+@pytest.mark.parametrize("text, policy", [
+    ("LocalSend disallows AI generated contributions unless:", "limited"),
+    ("why you chose this in your own words (no AI please).", "limited"),
+    ("- [ ] **If AI tools were used**, I have disclosed which ones", "disclose"),
+    ("- [ ] I did **not** use AI to develop this pull request.", "disclose"),
+    ("Feel free to use AI assistants to help you draft this!", "mentioned"),
+    ("Please wait and maintain the domain.", "none found"),
+    ("If you can't explain your changes\nwithout the aid of AI tools, do not contribute.",
+     "mentioned"),
+])
+def test_ai(text, policy):
+    assert checks.ai_policy([("url", text)], True).data["policy"] == policy
+
+
 def levels(**parts):
     return [f.level for f in checks.taken(issue(**parts), REPO, "me", NOW)]
 

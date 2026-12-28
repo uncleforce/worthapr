@@ -68,6 +68,15 @@ def sentences(markdown: str) -> list[str]:
     return found
 
 
+_NO_OUTSIDERS = re.compile(
+    r"\b(?:not|no longer|don't|doesn't|do not|does not|cannot|can't)\b[^.]{0,30}"
+    r"\b(?:accept|accepting|take|taking)\b[^.]{0,25}"
+    r"\b(?:contributions|pull requests|PRs)\b(?![^.]*\b(?:unless|without|that|which|"
+    r"if|until|with|for|generated)\b)"
+    r"|\bpull requests are (?:turned off|disabled|closed)\b"
+    r"|\b(?:accept|accepting)\b[^.]{0,20}\bfrom non-maintainers\b",
+    re.I,
+)
 _ASSIGNED = re.compile(
     r"\bissues?\b.*\bassigned to (?:you|yourself|the (?:PR |pull request )?author|"
     r"the author)\b"
@@ -95,6 +104,30 @@ _NOT_NEEDED = re.compile(
     r"do not assign|don't assign|without being assigned)\b",
     re.I,
 )
+_AI = re.compile(
+    r"\bAI\b|\bA\.I\.|\bLLMs?\b|\bartificial intelligence\b|\blanguage models?\b"
+    r"|\bcopilot\b|\bchatgpt\b",
+    re.I,
+)
+_AI_BAN = re.compile(
+    r"\b(?:disallows?|forbid(?:s|den)?|prohibit(?:s|ed)?|bans?|banned)\b"
+    r"|\b(?:not|don't|won't|cannot|can't) (?:be )?(?:accept|allow|permit|merge)"
+    r"|\bnot (?:be )?(?:accepted|allowed|permitted|welcome)\b"
+    r"|\bno AI please\b|\bno (?:AI|LLM)[- ](?:generated|written|assisted)\b",
+    re.I,
+)
+_AI_TELL = re.compile(r"\bdisclos\w*|\bdid not use AI\b|\bused AI\b", re.I)
+
+
+def no_outsiders(docs: list[tuple[str, str]]) -> Finding | None:
+    for url, body in docs:
+        for sentence in sentences(body):
+            if _NO_OUTSIDERS.search(sentence) and not _AI.search(sentence):
+                return Finding(
+                    "outsiders", STOP, "they don't take outside pull requests",
+                    sentence, url,
+                )
+    return None
 
 
 def assignment(docs: list[tuple[str, str]], complete: bool, mine: bool,
@@ -117,6 +150,34 @@ def assignment(docs: list[tuple[str, str]], complete: bool, mine: bool,
     if not docs:
         return Finding("rules", NOTE, "no contributing guide found")
     return Finding("rules", OK, "no assignment rule found")
+
+
+def ai_policy(docs: list[tuple[str, str]], complete: bool) -> Finding:
+    ban = tell = seen = None
+    for url, body in docs:
+        for sentence in sentences(body):
+            if not _AI.search(sentence):
+                continue
+            seen = seen or (sentence, url)
+            if not ban and _AI_BAN.search(sentence):
+                ban = (sentence, url)
+            if not tell and _AI_TELL.search(sentence):
+                tell = (sentence, url)
+    if ban and tell:
+        return Finding("ai", NOTE, "they limit AI use and ask you to disclose it", *ban,
+                       data={"policy": "limited"})
+    if ban:
+        return Finding("ai", NOTE, "they limit AI use, read the rule", *ban,
+                       data={"policy": "limited"})
+    if tell:
+        return Finding("ai", NOTE, "they ask you to say if you used AI", *tell,
+                       data={"policy": "disclose"})
+    if seen:
+        return Finding("ai", NOTE, "they mention AI, read the rule", *seen,
+                       data={"policy": "mentioned"})
+    if not complete:
+        return Finding("ai", UNKNOWN, "couldn't read all their AI rules")
+    return Finding("ai", OK, "no AI rule found", data={"policy": "none found"})
 
 
 _I = r"\bI(?:'d| would|'ll| will| am|'m| want| can| could| have|'ve)\b"
