@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 665 206" width="665" height="206" role="img" aria-label="worthapr">
+<style>.stem{stroke-dasharray:1;animation:s 1.1s .3s ease-in-out backwards}.go{transform-box:fill-box;transform-origin:center;animation:g .35s 1.3s ease-out backwards}
+@keyframes s{from{stroke-dashoffset:.72}}@keyframes g{from{transform:scale(0)}}
+@media (prefers-reduced-motion:reduce){.stem,.go{animation:none}}</style>
+<g fill="none" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+<path stroke="#b9a77f" stroke-width="6" d="M12 188H651"/>
+<g fill="#b9a77f"><circle cx="12" cy="188" r="8"/><circle cx="197" cy="188" r="8"/><circle cx="382" cy="188" r="8"/><circle cx="651" cy="188" r="8"/></g>
+<g stroke="#33270d"><path transform="translate(12 104)" d="M0-60V-16A16 16 0 0 0 32-16V-60M32-16A16 16 0 0 0 64-16V-60"/><path transform="translate(103 104)" d="M0-30A30 30 0 1 1 60-30A30 30 0 1 1 0-30"/><path transform="translate(190 104)" d="M0 0V-60M0-34A26 26 0 0 1 28-60"/><path transform="translate(245 104)" d="M10-84V-18A18 18 0 0 0 28 0H36M-6-60H34"/><path transform="translate(308 104)" d="M0-92V0M0-32A28 28 0 0 1 56-32V0"/><path transform="translate(420 104)" d="M0-30A30 30 0 1 1 60-30A30 30 0 1 1 0-30M60-60V0"/></g>
+<g stroke="#b0750f"><path transform="translate(536 104)" d="M0-30A30 30 0 1 1 60-30A30 30 0 1 1 0-30"/><path transform="translate(623 104)" d="M0 0V-60M0-34A26 26 0 0 1 28-60"/><path class="stem" pathLength="1" d="M536 44V156A32 32 0 0 0 568 188H588"/></g>
+</g>
+<circle class="go" cx="588" cy="188" r="15" fill="#5c7421"/>
+</svg>
