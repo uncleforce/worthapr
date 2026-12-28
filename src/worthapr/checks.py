@@ -338,3 +338,22 @@ def merge_rate(prs: list[dict], open_count: int, now: datetime) -> Finding:
     level = ASK if rate < LOW_RATE else NOTE if rate < FAIR_RATE else OK
     return Finding("merges", level, f"they merged {rate:.0%} of outside PRs",
                    detail=detail, data=data)
+
+
+def verdict(findings: list[Finding]) -> tuple[str, str]:
+    stops = [f for f in findings if f.level == STOP]
+    if stops:
+        return "skip", stops[0].text
+    asks = [f for f in findings if f.level == ASK]
+    first = [f for f in asks if f.check != "merges"]
+    if first:
+        rule = next((f for f in first if f.check == "rules"), None)
+        return "ask first", (rule or first[0]).text
+    if asks:
+        return "risky", "they turn down most outside PRs"
+    if unknown := [f for f in findings if f.level == UNKNOWN]:
+        return "not sure", unknown[0].text
+    slow = next((f for f in findings if f.check == "merges" and f.level == NOTE), None)
+    if slow and "rate" in slow.data:
+        return "go", f"but they only merged {slow.data['rate']:.0%} of outside PRs"
+    return "go", "nothing in your way"

@@ -2,7 +2,7 @@ import pytest
 from samples import NOW, REPO, closed, issue, post, pull
 
 from worthapr import checks
-from worthapr.checks import ASK, NOTE, OK, STOP, UNKNOWN
+from worthapr.checks import ASK, NOTE, OK, STOP, UNKNOWN, Finding
 
 
 def rule(text, complete=True, mine=False):
@@ -191,3 +191,23 @@ def test_small_sample_is_not_judged():
     assert rate([closed(True)] * 3).level == NOTE
     assert rate([closed(False)] * 3).level == UNKNOWN
     assert rate([]).level == UNKNOWN
+
+
+@pytest.mark.parametrize("found, word", [
+    ([], "go"),
+    ([("ai", NOTE)], "go"),
+    ([("rules", UNKNOWN)], "not sure"),
+    ([("merges", ASK)], "risky"),
+    ([("merges", ASK), ("rules", ASK)], "ask first"),
+    ([("rules", UNKNOWN), ("taken", ASK)], "ask first"),
+    ([("rules", ASK), ("taken", STOP)], "skip"),
+])
+def test_verdict(found, word):
+    assert checks.verdict([Finding(c, level, "x") for c, level in found])[0] == word
+
+
+def test_verdict_gives_the_real_reason():
+    locked = [Finding("issue", ASK, "the issue is locked"), rate([closed(True)] * 10)]
+    assert checks.verdict(locked) == ("ask first", "the issue is locked")
+    low = [rate([closed(True)] * 4 + [closed(False)] * 6)]
+    assert checks.verdict(low) == ("go", "but they only merged 40% of outside PRs")
