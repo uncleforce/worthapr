@@ -29,6 +29,9 @@ classifiers = [
 ]
 dependencies = []
 
+[project.scripts]
+worthapr = "worthapr.cli:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
