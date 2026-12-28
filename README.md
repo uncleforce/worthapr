@@ -22,13 +22,13 @@ All of that is on GitHub already, it's just spread over five pages. worthapr rea
 You need Python 3.10 or newer.
 
 ```bash
-pipx install git+https://github.com/uncleforce/worthapr
+pipx install worthapr
 ```
 
 Or run it once without installing, if you use [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uvx --from git+https://github.com/uncleforce/worthapr worthapr owner/repo#123
+uvx worthapr owner/repo#123
 ```
 
 It needs a GitHub token to read from GitHub. If you use the [GitHub CLI](https://cli.github.com) and you're signed in, it finds it by itself. Otherwise put one in `GITHUB_TOKEN`, it doesn't need any permissions.
