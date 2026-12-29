@@ -295,6 +295,29 @@ def is_claim(text: str) -> bool:
     )
 
 
+_TEAM_FIX = re.compile(
+    r"\b(?:we|I)(?:'re| are|'m| am)\b.{0,40}\b(?:working on\b|on it\b)"
+    r"|\b(?:we|I)(?:'ll| will)\b.{0,20}\b(?:fix|implement|handle|take care of)\b"
+    r"|\bhave a fix\b|\bfix (?:is )?(?:pending|ready|on the way|in progress)\b"
+    r"|\b(?:it's|it is|this is|already) planned\b"
+    r"|\b(?:I|we)(?:'ve| have)? (?:just |already )?(?:released|shipped|pushed|merged) .{0,20}"
+    r"\bfix\b"
+    r"|\b(?:out|available) now in\b|\b(?:is|was|been) fixed (?:in|on|by)\b",
+    re.I,
+)
+_NOT_TEAM_FIX = re.compile(r"\b(?:not|nobody|no one|if|unless|once|when)\b|n't\b"
+                           r"|\b(?:working on|fix|planned)\b.*\?", re.I)
+
+
+def _team_fix(text: str) -> str:
+    text = re.sub(r"```.*?```", "", text.replace("\u2019", "'"), flags=re.S)
+    text = re.sub(r"^\s*>.*$", "", text, flags=re.M)
+    for part in re.split(r"(?<=[.!?])\s+|\n", text):
+        if _TEAM_FIX.search(part) and not _NOT_TEAM_FIX.search(part):
+            return part.strip()
+    return ""
+
+
 def _resolves(pr: dict, number: int) -> bool:
     here = rf"(?:(?<![\w/])#|/issues/){number}\b"
     if re.search(here, pr["title"]):
@@ -368,6 +391,15 @@ def taken(issue: dict, repo: str, me: str, now: datetime) -> list[Finding]:
     elif open_mentions:
         found.append(Finding("taken", ASK, f"{len(open_mentions)} open PRs mention it",
                              url=issue["url"]))
+
+    for post in reversed(issue["comments"]["nodes"]):
+        recent = now - _time(post["createdAt"]) <= timedelta(CLAIM_DAYS)
+        if mine or not recent or post["authorAssociation"] not in INSIDERS:
+            continue
+        if not _same(_login(post), me) and (quote := _team_fix(post["body"] or "")):
+            found.append(Finding("taken", ASK, f"{_login(post)} from the team may have it covered",
+                                 quote, issue["url"]))
+            break
 
     posts = [dict(issue, authorAssociation="NONE")] + issue["comments"]["nodes"]
     claims: dict[str, datetime] = {}

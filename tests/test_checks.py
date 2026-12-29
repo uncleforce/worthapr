@@ -224,6 +224,33 @@ def test_comments():
     assert levels(comments=[post(claim, kind="Bot")]) == [OK]
 
 
+@pytest.mark.parametrize("text", [
+    "We're testing that now and working on a fix.",
+    "I'll fix this in the next release.",
+    "Thanks for letting us know. We're on it!",
+    "We have a fix pending for the next release.",
+    "We should update and it's planned, but it will take a bit of time.",
+    "Thanks! Out now in 3.1.0, could you update?",
+    "I released the fix in v0.3.9.",
+])
+def test_the_team_is_on_it(text):
+    assert levels(comments=[post(text, role="MEMBER")]) == [ASK]
+    assert levels(comments=[post(text, role="MEMBER", days=45)]) == [OK]
+    assert levels(comments=[post(text, role="MEMBER")], assignees=["me"]) == [OK]
+
+
+@pytest.mark.parametrize("text", [
+    "I'd be happy to accept a patch that fixes this.",
+    "Nobody on the team is working on this, a PR is welcome.",
+    "This is not planned for the near future.",
+    "Are you still working on this?",
+    "It isn't fixed in 2.0.",
+    "If you send a PR we'll fix the docs with it.",
+])
+def test_the_team_is_not_on_it(text):
+    assert levels(comments=[post(text, role="MEMBER")]) == [OK]
+
+
 def test_open_pr_that_only_says_it_in_text():
     assert levels(mentions=[pull(body="Resolves: silent failures in #1.")]) == [STOP]
     assert levels(mentions=[pull(title="Correct the sampling (#1)")]) == [STOP]
