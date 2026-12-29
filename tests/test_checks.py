@@ -57,6 +57,32 @@ def test_talk_first_wording(text, level):
     assert checks.assignment([("url", text)], True, False, has_issue=False).level == level
 
 
+@pytest.mark.parametrize("label, level", [
+    ("done - not released yet", STOP),
+    ("Status: Fixed", STOP),
+    ("wontfix", STOP),
+    ("duplicate", STOP),
+    ("In Progress", ASK),
+    ("status/wip", ASK),
+    ("needs-decision", ASK),
+    ("blocked", ASK),
+])
+def test_labels(label, level):
+    assert [f.level for f in checks.marked([label], False)] == [level]
+
+
+@pytest.mark.parametrize("label", [
+    "bug", "help wanted", "good first issue", "not fixed", "unreleased", "needs-triage",
+    "area: progress bar", "duplicate detection",
+])
+def test_labels_that_say_nothing(label):
+    assert checks.marked([label], False) == []
+
+
+def test_in_progress_is_fine_when_it_is_mine():
+    assert checks.marked(["in progress"], True) == []
+
+
 def test_failed_read_is_not_a_pass():
     assert rule("Run the tests.", complete=False) == UNKNOWN
 

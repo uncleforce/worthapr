@@ -135,6 +135,40 @@ def no_outsiders(docs: list[tuple[str, str]]) -> Finding | None:
     return None
 
 
+_PREFIX = re.compile(r"^(?:\W+|(?:status|state|resolution|stage)\b\W*)+", re.I)
+_DONE_LABEL = re.compile(
+    r"(?:done|fixed|resolved|completed|shipped|fix(?:ed)?[- ](?:pending|committed|merged|ready)|"
+    r"pending[- ]release|awaiting[- ]release)\b",
+    re.I,
+)
+_NO_LABEL = re.compile(
+    r"(?:won'?t[- ]?(?:fix|do)|invalid|duplicate|declined|rejected|not[- ]planned|not a bug|"
+    r"(?:maintainers?|team|staff|core team|internal)[- ]only)\W*$",
+    re.I,
+)
+_BUSY_LABEL = re.compile(
+    r"(?:(?:work )?in[- ]?(?:progress|development|review)|wip|claimed|taken|"
+    r"(?:has|open)[- ](?:a )?(?:pr|pull request)|pr[- ](?:open|submitted|pending))\W*$",
+    re.I,
+)
+_WAIT_LABEL = re.compile(
+    r"(?:blocked|on[- ]hold|needs?[- ](?:more[- ])?(?:decision|design|discussion|info\w*|"
+    r"repro\w*|approval|spec|rfc)|(?:waiting|awaiting)[- ].*)\W*$",
+    re.I,
+)
+
+
+def marked(labels: list[str], mine: bool) -> list[Finding]:
+    found = []
+    for label in labels:
+        name = _PREFIX.sub("", label)
+        if _DONE_LABEL.match(name) or _NO_LABEL.match(name):
+            found.append(Finding("issue", STOP, f'they marked it "{label}"'))
+        elif not mine and (_BUSY_LABEL.match(name) or _WAIT_LABEL.match(name)):
+            found.append(Finding("issue", ASK, f'they marked it "{label}"'))
+    return found
+
+
 def assignment(docs: list[tuple[str, str]], complete: bool, mine: bool,
                has_issue: bool = True) -> Finding:
     for url, body in docs:

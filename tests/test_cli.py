@@ -10,8 +10,10 @@ from worthapr.github import WorthError
 
 
 class FakeClient:
-    def __init__(self, broken=False):
+    def __init__(self, broken=False, labels=(), rules="Run the tests."):
         self.broken = broken
+        self.labels = labels
+        self.rules = rules
 
     def query(self, query, **variables):
         if query is github.TEMPLATES:
@@ -23,7 +25,7 @@ class FakeClient:
             page = {"hasNextPage": False, "endCursor": None}
             return {"repository": {"pullRequests": {"nodes": nodes, "pageInfo": page}}}
         if query is github.ISSUE:
-            node = dict(issue(), __typename="Issue", locked=False)
+            node = dict(issue(labels=self.labels), __typename="Issue", locked=False)
             return {"repository": {"issueOrPullRequest": node}}
         return {"viewer": {"login": "me"}, "repository": {
             "nameWithOwner": REPO, "isArchived": False, "pullRequests": {"totalCount": 3},

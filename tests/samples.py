@@ -19,11 +19,13 @@ def post(body, who="sara", days=1, role="NONE", kind="User"):
             "author": {"login": who, "__typename": kind}}
 
 
-def issue(body="it breaks", assignees=(), comments=(), closers=(), mentions=()):
+def issue(body="it breaks", assignees=(), comments=(), closers=(), mentions=(),
+          labels=()):
     return {
         "number": 1, "title": "bug", "state": "OPEN", "url": "https://github.com/x/y/issues/1",
         "body": body, "createdAt": ago(2), "author": {"login": "reporter"},
         "assignees": {"nodes": [{"login": a} for a in assignees]},
+        "labels": {"nodes": [{"name": name} for name in labels]},
         "comments": {"totalCount": len(comments), "nodes": list(comments)},
         "closers": {"nodes": list(closers)},
         "timelineItems": {"nodes": [{"willCloseTarget": False, "source": m} for m in mentions]},

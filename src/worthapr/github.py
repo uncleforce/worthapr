@@ -126,6 +126,7 @@ query($owner: String!, $name: String!, $number: Int!) {
         number title state url body createdAt locked
         author { login }
         assignees(first: 20) { nodes { login } }
+        labels(first: 50) { nodes { name } }
         comments(last: 100) {
           totalCount
           nodes { body createdAt authorAssociation author { login __typename } }

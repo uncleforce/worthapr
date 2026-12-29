@@ -85,14 +85,16 @@ def inspect(client: github.Client, owner: str, name: str, number: int | None,
         findings.append(Finding("repo", STOP, "the project is archived"))
     if closed := checks.no_outsiders(docs):
         findings.append(closed)
-    mine = False
+    mine, labels = False, []
     if issue:
+        labels = [label["name"] for label in issue["labels"]["nodes"]]
         mine = any(a["login"].casefold() == me.casefold()
                    for a in issue["assignees"]["nodes"])
         if issue["state"] == "CLOSED":
             findings.append(Finding("issue", STOP, "the issue is closed"))
         if issue["locked"]:
             findings.append(Finding("issue", ASK, "the issue is locked"))
+        findings += checks.marked(labels, mine)
         findings += checks.taken(issue, repo["nameWithOwner"], me, now)
     if not closed:
         findings.append(checks.assignment(docs, complete, mine, bool(issue)))
