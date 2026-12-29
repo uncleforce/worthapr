@@ -45,10 +45,10 @@ Add `--json` if you want to use it in a script.
 
 ## What it checks
 
-- **Is someone on it?** Assignees, open PRs, and comments like "can you assign this to me" from the last 30 days.
-- **Do you need an OK first?** Reads the contributing guide and the PR template and shows you the line.
+- **Is someone on it?** Assignees, open PRs, labels like "in progress", and comments from the last 30 days like "can you assign this to me" or a maintainer saying "I'm working on it".
+- **Do you need an OK first?** Reads the contributing guide and the PR template and shows you the line. If they only take accepted issues it looks for that label too.
 - **Do they merge outside PRs?** Looks at the last 6 months, up to 300 closed PRs. The team, bots and PRs people closed themselves don't count.
-- **Do they have AI rules?** Shows you the line so you can read it yourself.
+- **Do they have AI rules?** Tells you if they don't take AI-written work and shows you the line so you can read it yourself.
 
 ## The answer
 
