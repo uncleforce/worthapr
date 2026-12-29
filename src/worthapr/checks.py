@@ -127,15 +127,31 @@ _BIG = re.compile(
     re.I,
 )
 _AI = re.compile(
-    r"\bAI\b|\bA\.I\.|\bLLMs?\b|\bartificial intelligence\b|\blanguage models?\b"
-    r"|\bcopilot\b|\bchatgpt\b",
+    r"(?<![\w@/.-])(?:AI|A\.I\.|(?i:ai[- ](?:generated|assisted|written|tools?|agents?)|"
+    r"LLMs?|artificial intelligence|language models?|copilot|chatgpt))(?!\w|/(?!AI|LLM))"
+)
+_AI_TOPIC = re.compile(
+    r"\b(?:contribut\w*|pull[- ]requests?|PRs?|commits?|patch(?:es)?|generated|assisted|"
+    r"written|write|writing|wrote|use|used|usage|using|tools?|disclos\w*|polic(?:y|ies)|"
+    r"guidelines?|review\w*|submi\w+|assistance|authors?|co-authors?)\b",
     re.I,
 )
 _AI_BAN = re.compile(
-    r"\b(?:disallows?|forbid(?:s|den)?|prohibit(?:s|ed)?|bans?|banned)\b"
+    r"(?<!not )(?<!not be )\b(?:disallows?|forbid(?:s|den)?|prohibit(?:s|ed)?|bans?|banned)\b"
     r"|\b(?:not|don't|won't|cannot|can't) (?:be )?(?:accept|allow|permit|merge)"
     r"|\bnot (?:be )?(?:accepted|allowed|permitted|welcome)\b"
+    r"|\b(?:must|may|should|can) ?not (?:include|contain)\b"
     r"|\bno AI please\b|\bno (?:AI|LLM)[- ](?:generated|written|assisted)\b",
+    re.I,
+)
+_AI_PARTLY = re.compile(
+    r"\b(?:unless|without|if|until|low[- ]\w+|un\w+ed|fully|purely|entirely|solely|mostly|"
+    r"autonomous\w*|own words|(?:that|which) (?:you|ha(?:s|ve)|(?:is|are|do|does) not|\w+n't))\b",
+    re.I,
+)
+_BY_HUMANS = re.compile(
+    r"\b(?:must|only|ask|asking|require\w*|expect|needs?|has to|have to)\b.{0,60}"
+    r"\b(?:written\b.{0,25}\bby (?:a |an )?humans?|(?<!as )(?<!than )(?<!like )human[- ]written)\b",
     re.I,
 )
 _AI_TELL = re.compile(r"\bdisclos\w*|\bdid not use AI\b|\bused AI\b", re.I)
@@ -239,16 +255,25 @@ def assignment(docs: list[tuple[str, str]], complete: bool, mine: bool,
 
 
 def ai_policy(docs: list[tuple[str, str]], complete: bool) -> Finding:
-    ban = tell = seen = None
+    never = ban = tell = seen = None
     for url, body in docs:
         for sentence in sentences(body):
-            if not _AI.search(sentence):
+            if not never and _BY_HUMANS.search(sentence):
+                never = (sentence, url)
+            if not _AI.search(sentence) or not (_AI_TOPIC.search(sentence)
+                                                   or _AI_BAN.search(sentence)):
                 continue
-            seen = seen or (sentence, url)
-            if not ban and _AI_BAN.search(sentence):
-                ban = (sentence, url)
+            if not seen or len(seen[0].split()) < 6 <= len(sentence.split()):
+                seen = (sentence, url)
+            if _AI_BAN.search(sentence):
+                if not _AI_PARTLY.search(sentence):
+                    never = never or (sentence, url)
+                ban = ban or (sentence, url)
             if not tell and _AI_TELL.search(sentence):
                 tell = (sentence, url)
+    if never:
+        return Finding("ai", NOTE, "they don't take AI-written work", *never,
+                       data={"policy": "banned"})
     if ban and tell:
         return Finding("ai", NOTE, "they limit AI use and ask you to disclose it", *ban,
                        data={"policy": "limited"})
@@ -482,6 +507,8 @@ def verdict(findings: list[Finding]) -> tuple[str, str]:
         return "risky", "they turn down most outside PRs"
     if unknown := [f for f in findings if f.level == UNKNOWN]:
         return "not sure", unknown[0].text
+    if any(f.data.get("policy") == "banned" for f in findings):
+        return "go", "but they don't take AI-written work"
     slow = next((f for f in findings if f.check == "merges" and f.level == NOTE), None)
     if slow and "rate" in slow.data:
         return "go", f"but they only merged {slow.data['rate']:.0%} of outside PRs"
