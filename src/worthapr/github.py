@@ -3,11 +3,17 @@ from __future__ import annotations
 import json
 import os
 import re
+import ssl
 import subprocess
 import urllib.error
 import urllib.request
 
 API = "https://api.github.com/graphql"
+BUNDLES = (
+    "/etc/ssl/cert.pem",
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+)
 
 
 class WorthError(Exception):
@@ -44,9 +50,19 @@ def parse_target(text: str) -> tuple[str, str, int | None]:
     raise WorthError(f"can't read {text!r}, try owner/repo#123 or an issue link")
 
 
+def _context() -> ssl.SSLContext:
+    context = ssl.create_default_context()
+    chosen = os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR")
+    if not chosen and not context.cert_store_stats()["x509_ca"]:
+        if bundle := next((path for path in BUNDLES if os.path.isfile(path)), None):
+            context.load_verify_locations(bundle)
+    return context
+
+
 class Client:
     def __init__(self, token: str):
         self._token = token
+        self._context = _context()
 
     def query(self, query: str, **variables) -> dict:
         request = urllib.request.Request(
@@ -59,7 +75,7 @@ class Client:
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=30, context=self._context) as response:
                 body = json.load(response)
         except urllib.error.HTTPError as error:
             if error.code == 401:
@@ -67,8 +83,11 @@ class Client:
             if error.code in (403, 429):
                 raise WorthError("GitHub rate limit reached, try again later") from None
             raise WorthError(f"GitHub answered with HTTP {error.code}") from None
-        except (OSError, ValueError):
-            raise WorthError("can't reach GitHub") from None
+        except (OSError, ValueError) as error:
+            if isinstance(getattr(error, "reason", error), ssl.SSLCertVerificationError):
+                raise WorthError("can't verify GitHub's certificate, "
+                                 "try another Python or set SSL_CERT_FILE") from None
+            raise WorthError("can't reach GitHub, check your connection") from None
 
         errors = body.get("errors") or []
         if errors:
