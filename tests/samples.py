@@ -8,8 +8,9 @@ def ago(days):
     return (NOW - timedelta(days)).isoformat().replace("+00:00", "Z")
 
 
-def pull(number=5, who="sara", state="OPEN", repo=REPO):
-    return {"__typename": "PullRequest", "number": number, "title": "a fix", "state": state,
+def pull(number=5, who="sara", state="OPEN", repo=REPO, title="a fix", body=""):
+    return {"__typename": "PullRequest", "number": number, "title": title, "state": state,
+            "body": body,
             "url": f"https://github.com/{repo}/pull/{number}", "createdAt": ago(1),
             "author": {"login": who}, "repository": {"nameWithOwner": repo}}
 

@@ -224,6 +224,20 @@ def test_comments():
     assert levels(comments=[post(claim, kind="Bot")]) == [OK]
 
 
+def test_open_pr_that_only_says_it_in_text():
+    assert levels(mentions=[pull(body="Resolves: silent failures in #1.")]) == [STOP]
+    assert levels(mentions=[pull(title="Correct the sampling (#1)")]) == [STOP]
+    assert levels(mentions=[pull(body="Resolves: part of #1")]) == [ASK]
+    assert levels(mentions=[pull(body="Fixes #12, seen while reading #1")]) == [ASK]
+    assert levels(mentions=[pull(body="This does not fix #1")]) == [ASK]
+
+
+def test_open_pr_for_one_part_of_a_list():
+    part = pull(body="Fixes the second box in #1")
+    boxes = "- [x] one\n- [ ] two\n- [ ] three"
+    assert levels(body=boxes, mentions=[part]) == [ASK]
+
+
 def rate(prs):
     return checks.merge_rate(prs, 0, NOW)
 

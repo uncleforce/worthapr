@@ -138,7 +138,7 @@ query($owner: String!, $name: String!, $number: Int!) {
           nodes {
             ... on CrossReferencedEvent {
               willCloseTarget
-              source { __typename ... on PullRequest { %(pr)s } }
+              source { __typename ... on PullRequest { %(pr)s body } }
             }
           }
         }

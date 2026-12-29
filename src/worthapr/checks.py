@@ -295,6 +295,17 @@ def is_claim(text: str) -> bool:
     )
 
 
+def _resolves(pr: dict, number: int) -> bool:
+    here = rf"(?:(?<![\w/])#|/issues/){number}\b"
+    if re.search(here, pr["title"]):
+        return True
+    return any(
+        re.search(rf"\b(?:fix|clos|resolv|address)\w*\b[^#]{{0,80}}{here}", line, re.I)
+        and not re.search(r"\b(?:part(?:s|ly|ially)? of|partially|partly|not)\b|n't\b", line, re.I)
+        for line in (pr.get("body") or "").splitlines()
+    )
+
+
 def _linked(issue: dict, repo: str) -> tuple[list[dict], list[dict]]:
     closing = {pr["number"]: pr for pr in issue["closers"]["nodes"] if pr}
     mention = {}
@@ -345,6 +356,11 @@ def taken(issue: dict, repo: str, me: str, now: datetime) -> list[Finding]:
     failed = [p for p in closing + mention if p["state"] == "CLOSED"]
     open_mentions = [p for p in mention
                      if p["state"] == "OPEN" and not _same(_login(p), me)]
+    many = len(seen) > 1 or len(re.findall(r"^\s*[-*+] \[[ xX]\]", issue["body"] or "", re.M)) > 2
+    for pr in [] if many else [p for p in open_mentions if _resolves(p, issue["number"])]:
+        found.append(Finding("taken", STOP, f"{_login(pr)} has an open PR for it, "
+                             f"#{pr['number']}", pr["title"], pr["url"]))
+        open_mentions.remove(pr)
     if len(open_mentions) == 1:
         pr = open_mentions[0]
         found.append(Finding("taken", ASK, f"open PR #{pr['number']} mentions it",
