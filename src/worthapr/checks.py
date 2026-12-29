@@ -87,6 +87,7 @@ _ASSIGNED = re.compile(
     r"the author)\b"
     r"|\b(?:ask|wait|request|comment)\b.*\b(?:to be assigned|to assign (?:you|it to you))"
     r"|\b(?:must|need to|should|have to) (?:first )?be assigned (?:to )?(?:the |an |this )?issue"
+    r"|\bI(?:'ve| have) been assigned\b.*\b(?:issue|work)\b"
     r"|\bassign (?:it|the issue|an issue|issues) to you\b"
     r"|\buntil (?:you've been|you have been|you are|you're|it is|it's) assigned\b"
     r"|\bclaim (?:an|the|a) .{0,20}issue\b.{0,60}\bcomment"
@@ -107,6 +108,22 @@ _DISCUSS = re.compile(
 _NOT_NEEDED = re.compile(
     r"\b(?:no need|not need|don't need|not necessary|not required|needn't|"
     r"do not assign|don't assign|without being assigned)\b",
+    re.I,
+)
+_ISSUE_OK = r"(?:accept|approv|green-?lit|greenlight|confirm|triage)\w*"
+_ACCEPTED = re.compile(
+    rf"\b(?:no|without|link\w*|need\w*|require\w*|must|only)\b.{{0,60}}\b{_ISSUE_OK} issues?\b"
+    r"|\bonly\b.{0,60}\bissues? (?:that (?:is|are) |already )?(?:label+ed|marked|tagged)\b"
+    rf"|\bmust\b.{{0,60}}\bissues?\b.{{0,40}}\b{_ISSUE_OK}\b"
+    rf"|\bwait (?:for|until)\b.{{0,40}}\b(?:maintainers?|us|team|we)\b.{{0,30}}\b{_ISSUE_OK}\b"
+    rf"(?=.*\b(?:before|issue|proposal)\b)"
+    rf"|\bissues?\b.{{0,40}}\b{_ISSUE_OK}\b.{{0,40}}\bbefore (?:you )?{_WORK}",
+    re.I,
+)
+_LATER = re.compile(r"\b(?:merg(?:e|ed|ing)|checks|workflows?|CI)\b", re.I)
+_BIG = re.compile(
+    r"\b(?:features?|large|larger|big|bigger|major|significant|substantial|architectur\w+|"
+    r"breaking|non-trivial|refactor\w*|enhancements?)\b",
     re.I,
 )
 _AI = re.compile(
@@ -156,6 +173,11 @@ _WAIT_LABEL = re.compile(
     r"repro\w*|approval|spec|rfc)|(?:waiting|awaiting)[- ].*)\W*$",
     re.I,
 )
+_WELCOME_LABEL = re.compile(
+    r"\b(?:help[- ]wanted|good[- ]first|accepted|approved|(?:prs?|contributions?)[- ]welcome|"
+    r"up[- ]for[- ]grabs|contributor[- ]friendly|ready for (?:dev|work|pr|impl|contrib)\w*)\b",
+    re.I,
+)
 
 
 def marked(labels: list[str], mine: bool) -> list[Finding]:
@@ -169,8 +191,28 @@ def marked(labels: list[str], mine: bool) -> list[Finding]:
     return found
 
 
+def _accepted_only(docs: list[tuple[str, str]], mine: bool, has_issue: bool,
+                   labels: list[str]) -> Finding | None:
+    big = None
+    for url, body in docs:
+        for sentence in sentences(body):
+            if (not _ACCEPTED.search(sentence) or _NOT_NEEDED.search(sentence)
+                    or _LATER.search(sentence)):
+                continue
+            if has_issue and _BIG.search(sentence):
+                big = big or Finding("rules", NOTE, "big changes need their OK first",
+                                     sentence, url)
+                continue
+            if mine or any(_WELCOME_LABEL.search(label) for label in labels):
+                return Finding("rules", OK, "they want an accepted issue, and this one is",
+                               sentence, url)
+            return Finding("rules", ASK, "they only take PRs for issues they accepted",
+                           sentence, url)
+    return big
+
+
 def assignment(docs: list[tuple[str, str]], complete: bool, mine: bool,
-               has_issue: bool = True) -> Finding:
+               has_issue: bool = True, labels: list[str] | None = None) -> Finding:
     for url, body in docs:
         for sentence in sentences(body):
             if _ASSIGNED.search(sentence) and not _NOT_NEEDED.search(sentence):
@@ -179,8 +221,13 @@ def assignment(docs: list[tuple[str, str]], complete: bool, mine: bool,
                                    sentence, url)
                 return Finding("rules", ASK, "you need an OK from them before a PR",
                                sentence, url)
+    accepted = _accepted_only(docs, mine, has_issue, labels or [])
+    if accepted and accepted.level == ASK:
+        return accepted
     if not complete:
         return Finding("rules", UNKNOWN, "couldn't read all their contributing rules")
+    if accepted:
+        return accepted
     for url, body in docs:
         for sentence in sentences(body):
             if _DISCUSS.search(sentence) and not _NOT_NEEDED.search(sentence):

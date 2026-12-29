@@ -29,13 +29,23 @@ class FakeClient:
             return {"repository": {"issueOrPullRequest": node}}
         return {"viewer": {"login": "me"}, "repository": {
             "nameWithOwner": REPO, "isArchived": False, "pullRequests": {"totalCount": 3},
-            "contributingGuidelines": {"url": "url", "body": "Run the tests."},
+            "contributingGuidelines": {"url": "url", "body": self.rules},
             "policy": None, "githubPolicy": None}}
 
 
 def test_broken_query_never_ends_in_go():
     assert inspect(FakeClient(), "someone", "project", 1, NOW)["verdict"] == "go"
     assert inspect(FakeClient(broken=True), "someone", "project", 1, NOW)["verdict"] == "not sure"
+
+
+def test_labels_count():
+    def word(**parts):
+        return inspect(FakeClient(**parts), "someone", "project", 1, NOW)["verdict"]
+
+    rules = "We close PRs with no linked, accepted issue."
+    assert word(labels=["done - not released yet"]) == "skip"
+    assert word(rules=rules) == "ask first"
+    assert word(rules=rules, labels=["accepted"]) == "go"
 
 
 def test_output_is_safe():

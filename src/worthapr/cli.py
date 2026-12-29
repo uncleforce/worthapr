@@ -97,7 +97,7 @@ def inspect(client: github.Client, owner: str, name: str, number: int | None,
         findings += checks.marked(labels, mine)
         findings += checks.taken(issue, repo["nameWithOwner"], me, now)
     if not closed:
-        findings.append(checks.assignment(docs, complete, mine, bool(issue)))
+        findings.append(checks.assignment(docs, complete, mine, bool(issue), labels))
     try:
         findings.append(checks.merge_rate(
             prs_job.result(), repo["pullRequests"]["totalCount"], now))

@@ -16,6 +16,7 @@ def rule(text, complete=True, mine=False):
     "<!-- Every PR must be linked to an issue\nthat is assigned to the PR author. -->",
     "Comment on the issue and we'll assign it to you.",
     "Don't start until you've been assigned.",
+    "- [ ] I have been assigned to work on this feature/issue.",
     "If you aren't vouched, any pull requests you open will be\nautomatically closed.",
 ])
 def test_assignment_needed(text):
@@ -55,6 +56,40 @@ def test_talk_first():
 ])
 def test_talk_first_wording(text, level):
     assert checks.assignment([("url", text)], True, False, has_issue=False).level == level
+
+
+ACCEPTED = [
+    "We close PRs with no linked, accepted issue, including typo fixes.",
+    "We review an outside pull request only when it answers an issue labeled `accepted`.",
+    "A pull request must link an issue that a maintainer has approved.",
+    "Wait for a maintainer to approve the issue before you open a pull request.",
+]
+
+
+@pytest.mark.parametrize("text", ACCEPTED)
+def test_issue_has_to_be_accepted(text):
+    docs = [("url", text)]
+    assert checks.assignment(docs, True, False).level == ASK
+    assert checks.assignment(docs, True, False, labels=["bug"]).level == ASK
+    assert checks.assignment(docs, True, False, labels=["pr-welcome"]).level == OK
+    assert checks.assignment(docs, True, False, labels=["status: accepted"]).level == OK
+    assert checks.assignment(docs, True, True).level == OK
+
+
+@pytest.mark.parametrize("text", [
+    "Issues labeled good first issue are a nice place to start.",
+    "Once your pull request is approved a maintainer will merge it.",
+    "Wait for the checks to be approved before we merge your pull request.",
+    "The issue tracker is only for confirmed bugs.",
+])
+def test_issue_does_not_have_to_be_accepted(text):
+    assert rule(text) == OK
+
+
+def test_approval_for_big_changes_only():
+    docs = [("url", "New features need an approved issue before you open a pull request.")]
+    assert checks.assignment(docs, True, False).level == NOTE
+    assert checks.assignment(docs, True, False, has_issue=False).level == ASK
 
 
 @pytest.mark.parametrize("label, level", [
