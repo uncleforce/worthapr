@@ -2,6 +2,7 @@ import ssl
 import urllib.error
 import urllib.request
 
+import certifi
 import pytest
 import truststore
 
@@ -36,8 +37,12 @@ def test_the_system_checks_certificates(no_choice):
     assert isinstance(github._context(), truststore.SSLContext)
 
 
-def test_missing_system_certificates_have_a_backup(no_choice):
-    assert github._context().get_ca_certs()
+def test_missing_system_certificates_have_a_backup(no_choice, monkeypatch):
+    loaded = []
+    monkeypatch.setattr(truststore.SSLContext, "load_verify_locations",
+                        lambda self, cafile: loaded.append(cafile))
+    github._context()
+    assert loaded == [certifi.where()]
 
 
 @pytest.mark.parametrize("name", ["SSL_CERT_FILE", "SSL_CERT_DIR"])
