@@ -3,6 +3,7 @@ import urllib.error
 import urllib.request
 
 import pytest
+import truststore
 
 from worthapr import github
 from worthapr.github import Client, WorthError, parse_target
@@ -25,55 +26,30 @@ def test_bad_target(text):
         parse_target(text)
 
 
-class Context:
-    def __init__(self, count):
-        self.count = count
-        self.loaded = []
-
-    def cert_store_stats(self):
-        return {"x509_ca": self.count}
-
-    def load_verify_locations(self, cafile):
-        self.loaded.append(cafile)
-
-
 @pytest.fixture
-def bundle(tmp_path, monkeypatch):
-    path = tmp_path / "cert.pem"
-    path.write_text("")
-    monkeypatch.setattr(github, "BUNDLES", (str(tmp_path / "missing.pem"), str(path)))
+def no_choice(monkeypatch):
     monkeypatch.delenv("SSL_CERT_FILE", raising=False)
     monkeypatch.delenv("SSL_CERT_DIR", raising=False)
-    return str(path)
 
 
-def contexts(monkeypatch, count):
-    context = Context(count)
-    monkeypatch.setattr(ssl, "create_default_context", lambda: context)
-    return context
+def test_the_system_checks_certificates(no_choice):
+    assert isinstance(github._context(), truststore.SSLContext)
 
 
-def test_python_without_certificates_uses_the_system_ones(bundle, monkeypatch):
-    context = contexts(monkeypatch, 0)
-    assert github._context() is context
-    assert context.loaded == [bundle]
-
-
-def test_python_with_certificates_is_left_alone(bundle, monkeypatch):
-    context = contexts(monkeypatch, 120)
-    github._context()
-    assert context.loaded == []
+def test_missing_system_certificates_have_a_backup(no_choice):
+    assert github._context().get_ca_certs()
 
 
 @pytest.mark.parametrize("name", ["SSL_CERT_FILE", "SSL_CERT_DIR"])
-def test_chosen_certificates_are_respected(bundle, monkeypatch, name):
-    context = contexts(monkeypatch, 0)
+def test_chosen_certificates_are_respected(no_choice, monkeypatch, name):
     monkeypatch.setenv(name, "/somewhere")
-    github._context()
-    assert context.loaded == []
+    assert type(github._context()) is ssl.SSLContext
 
 
-def test_certificates_are_always_checked():
+@pytest.mark.parametrize("chosen", [True, False])
+def test_certificates_are_always_checked(no_choice, monkeypatch, chosen):
+    if chosen:
+        monkeypatch.setenv("SSL_CERT_FILE", "/somewhere")
     context = github._context()
     assert context.verify_mode is ssl.CERT_REQUIRED
     assert context.check_hostname

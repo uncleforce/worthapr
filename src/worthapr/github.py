@@ -8,12 +8,10 @@ import subprocess
 import urllib.error
 import urllib.request
 
+import certifi
+import truststore
+
 API = "https://api.github.com/graphql"
-BUNDLES = (
-    "/etc/ssl/cert.pem",
-    "/etc/ssl/certs/ca-certificates.crt",
-    "/etc/pki/tls/certs/ca-bundle.crt",
-)
 
 
 class WorthError(Exception):
@@ -51,11 +49,10 @@ def parse_target(text: str) -> tuple[str, str, int | None]:
 
 
 def _context() -> ssl.SSLContext:
-    context = ssl.create_default_context()
-    chosen = os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR")
-    if not chosen and not context.cert_store_stats()["x509_ca"]:
-        if bundle := next((path for path in BUNDLES if os.path.isfile(path)), None):
-            context.load_verify_locations(bundle)
+    if os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR"):
+        return ssl.create_default_context()
+    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(certifi.where())
     return context
 
 
@@ -85,8 +82,8 @@ class Client:
             raise WorthError(f"GitHub answered with HTTP {error.code}") from None
         except (OSError, ValueError) as error:
             if isinstance(getattr(error, "reason", error), ssl.SSLCertVerificationError):
-                raise WorthError("can't verify GitHub's certificate, "
-                                 "try another Python or set SSL_CERT_FILE") from None
+                raise WorthError("can't verify GitHub's certificate, a VPN or "
+                                 "antivirus may be changing it") from None
             raise WorthError("can't reach GitHub, check your connection") from None
 
         errors = body.get("errors") or []
